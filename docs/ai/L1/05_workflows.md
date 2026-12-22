@@ -21,7 +21,7 @@ Typical edits:
 - System prompt (`ADA_PROMPT`).
 - Greeting default (`GREETING`).
 - Shared agent UID (`DEFAULT_AGENT_UID` in `lib/agora.ts`).
-- MLLM (Fish Realtime) model/voice/prompt options.
+- MLLM (Fish Realtime) voice and turn detection options. The prompt and greeting are set on the `Agent` (`instructions`, `greeting`).
 
 Validation path:
 
@@ -89,7 +89,7 @@ Bootstrap behavior:
 ## Workflow: Change the Fish Voice or Model
 
 1. Set `NEXT_FISH_AUDIO_VOICE_ID` in `.env.local` to change the voice.
-2. To change model, prompt, or greeting, edit the `FishAudioRealtime` options in `app/api/invite-agent/route.ts`. It sends `vendor: openai` underneath and defaults the Fish URL, `realtime-1-mini` model; caller transcripts are on by default (empty `input_audio_transcription` sent by the SDK, Fish's own model, one transcript per completed turn); do not override `url` or `model`, so the SDK keeps routing to the preview endpoint.
+2. To change the prompt or greeting, edit `ADA_PROMPT` and `GREETING` (passed to `new Agent({ client, instructions, greeting })`) in `app/api/invite-agent/route.ts`. `FishAudioRealtime` sends `vendor: openai` underneath and defaults the Fish URL, `realtime-1-mini` model; caller transcripts are on by default (empty `input_audio_transcription` sent by the SDK, Fish's own model, one transcript per completed turn); do not override `url` or `model`, so the SDK keeps detecting the Fish Audio Early Access provider and adding `agora-feature: fish-audio`.
 3. Re-run `pnpm run verify` before shipping.
 
 ## Workflow: Docs Refresh After Runtime Changes

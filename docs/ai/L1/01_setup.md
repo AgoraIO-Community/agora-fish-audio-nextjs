@@ -41,9 +41,9 @@ Run `cp` first: `agora project env write` on a clone without an env file writes 
 - `NEXT_AGORA_APP_CERTIFICATE`: Agora App Certificate (server only).
 - `NEXT_FISH_AUDIO_API_KEY`: Fish Audio API key (server only).
 - `NEXT_FISH_AUDIO_VOICE_ID`: Fish Audio voice ID (server only).
-- `NEXT_FISH_TURN_DETECTION` (optional): `server_vad` (default) or `agora`; sets `mllm.turn_detection` (server only).
+- `NEXT_FISH_TURN_DETECTION` (optional): `server_vad` (default) or `agora`; sets `pipeline.turn_detection` (server only).
 
-Agent behavior defaults live in code. `agora-agents` is installed from npm (`^2.17.0`). Fish Realtime is a preview feature; the SDK routes the session to the preview endpoint automatically.
+Agent behavior defaults live in code. `agora-agents` is installed from npm (`^3.0.0`; add it with `agora-agents@3`, since a bare `npm install agora-agents` still gets 2.x while 3.0.0 is on the `next` dist-tag). Fish Realtime is an Early Access (EAP) provider: each start is an ephemeral session and the SDK adds the `agora-feature: fish-audio` header automatically. The SDK v2 version lives on the `v2` branch.
 
 ## Primary Commands
 
@@ -87,7 +87,8 @@ Requires env/project binding:
 | Symptom | Probable Cause | First Check | Fix Path |
 | --- | --- | --- | --- |
 | Agent never joins | Invite route or env mismatch | `pnpm run doctor` and invite route logs | Verify the shared agent UID and invite payload |
-| Transcript missing | RTM token capability missing | Token route implementation | Ensure `buildTokenWithRtm` remains unchanged |
+| Transcript missing | RTM token capability missing | Token route implementation | Ensure `generateClientToken` remains unchanged |
+| Invite returns 400 or 403 from Agora | Project not entitled to the Fish Audio EAP feature, or invalid input | `/api/invite-agent` response and logs | Ask Agora to enable the feature; check channel (64 bytes max) and `requester_id` (2147483647 max) |
 | `verify` fails at doctor | Project not bound | `agora project use` output | Re-bind project and rewrite `.env.local` |
 | Mic publishes but no agent response | Agent start failed | UI warning (`agentJoinError`) | Inspect `/api/invite-agent` response |
 

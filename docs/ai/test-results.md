@@ -27,3 +27,7 @@ Verification record, 2026-12-14.
 Manual browser test on 2026-12-14 against the published SDK, with a real microphone and Fish Audio Realtime-1 Mini (`server_vad`).
 
 - Agent start, greeting, two-way conversation, caller and agent transcripts, latency metrics, mute during an utterance (silence, then release) and stop: passed.
+
+## 2026-12-22: move to SDK v3
+
+The entries above were recorded against `agora-agents` 2.17.0; that version is kept on the `v2` branch. This branch uses `agora-agents` `^3.0.0` (lockfile 3.0.0): each start is an ephemeral session with the `agora-feature: fish-audio` header, stop is `client.sessions.stop` by session ID, and the token route uses `generateClientToken`. `pnpm run verify:api` now asserts the v3 start and stop requests.
