@@ -27,17 +27,17 @@ Implement these pieces in order:
 
 1. Create a Next.js App Router project with React, TypeScript, Tailwind, and the Agora dependencies from `package.json`.
 2. Add `env.local.example` with `NEXT_PUBLIC_AGORA_APP_ID`, `NEXT_AGORA_APP_CERTIFICATE`, `NEXT_FISH_AUDIO_API_KEY`, and `NEXT_FISH_AUDIO_VOICE_ID`.
-3. Implement `GET /api/generate-agora-token` with `RtcTokenBuilder.buildTokenWithRtm`; return `{ token, uid, channel }` and replace invalid or zero UIDs.
-4. Implement `POST /api/invite-agent` with `AgoraClient`, `Agent`, `FishAudioRealtime` (Fish Realtime-1 Mini; sends `vendor: openai` underneath) via `withMllm`, RTM enabled, metrics enabled, and `{ requester_id, channel_name }` input.
-5. Implement `POST /api/stop-conversation` with idempotent already-stopping/not-found handling.
+3. Implement `GET /api/generate-agora-token` with `generateClientToken` from `agora-agents`; return `{ token, uid, channel }`, replace invalid or zero UIDs, and reject a channel over 64 bytes or a uid over 2147483647 with `400`.
+4. Implement `POST /api/invite-agent` with `AgoraClient` (`agora-agents@3`), `Agent` (`instructions`, `greeting`), `FishAudioRealtime` (Fish Realtime-1 Mini; sends `vendor: openai` underneath) via `withMllm`, `createSession` with `idleTimeout`, `maxDuration` and `audioScenario`, and `{ requester_id, channel_name }` input. Return the session ID as `agent_id`.
+5. Implement `POST /api/stop-conversation` with `client.sessions.stop({ agentSessionId: agent_id })` and idempotent already-stopping/not-found handling.
 6. Implement `LandingPage` to fetch token, start the agent, log into RTM, subscribe to the channel, mount the conversation, renew tokens, and log out RTM on end.
 7. Implement `ConversationComponent` with StrictMode-safe `isReady`, `useJoin`, `useLocalMicrophoneTrack`, `usePublish`, `AgoraVoiceAI.init`, event subscriptions, token renewal, and hook-owned teardown.
 8. Implement transcript helpers that remap `uid="0"` to the local RTC UID, normalize spacing/timestamps, keep `INTERRUPTED`, and render `IN_PROGRESS` separately.
-9. Add API contract verification for token, invite (Fish request body, turn detection) and the preview-routed stop.
+9. Add API contract verification for token, invite (v3 ephemeral start request, `agora-feature` header, turn detection, RTC limits) and stop by session ID.
 
 ## Required Copy-Forward Invariants
 
-- Token generation uses `RtcTokenBuilder.buildTokenWithRtm`, not an RTC-only builder.
+- Token generation uses `generateClientToken`, not an RTC-only builder.
 - The browser never receives `NEXT_AGORA_APP_CERTIFICATE`.
 - `LandingPage` creates/logs in/subscribes/logs out the RTM client.
 - `ConversationComponent` waits for `isReady && joinSuccess` before `AgoraVoiceAI.init`.

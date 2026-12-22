@@ -1,6 +1,6 @@
 # agora-fish-audio-nextjs (Next.js) — Repo Card
 
-> Next.js voice agent on Fish Audio Realtime-1 Mini (speech-to-speech) with the Agora Conversational AI Engine. Uses the published `agora-agents` SDK (`^2.17.0`) and its `FishAudioRealtime` MLLM vendor.
+> Next.js voice agent on Fish Audio Realtime-1 Mini (speech-to-speech) with the Agora Conversational AI Engine. Uses the published `agora-agents` SDK (`^3.0.0`) and its `FishAudioRealtime` MLLM vendor; each start is an ephemeral Early Access session.
 
 ## Identity
 
@@ -14,7 +14,7 @@
 | Recipe Role | base |
 | Recipe Version | 0.1.0 |
 | Recipe Status | experimental |
-| Last Reviewed | 2026-12-14 |
+| Last Reviewed | 2026-12-22 |
 
 ## L1 — Summaries
 

@@ -2,7 +2,7 @@
 
 A Next.js voice agent on Fish Audio Realtime-1 Mini, a speech-to-speech model, running on Agora Conversational AI Engine. You talk, the agent answers in the Fish voice you choose, and the page shows a live transcript, agent state and per-stage latency. Built with the [`agora-agents`](https://www.npmjs.com/package/agora-agents) TypeScript SDK and its `FishAudioRealtime` vendor.
 
-Fish Realtime is a preview feature. The SDK routes the whole session to the preview endpoint for you; you only supply credentials.
+Built on `agora-agents` v3. Fish Realtime is an Early Access (EAP) provider: each start is an ephemeral session, and the SDK adds the `agora-feature: fish-audio` header for you, so you only supply credentials. Your Agora project must be entitled to the feature. The SDK v2 version of this recipe lives on the `v2` branch.
 
 ## Requirements
 
@@ -64,9 +64,9 @@ Defined in [`env.local.example`](./env.local.example).
 ## How it works
 
 - The browser requests an RTC + RTM token from `/api/generate-agora-token`, logs in to RTM and joins the channel.
-- `POST /api/invite-agent` starts the agent with `FishAudioRealtime`. The system prompt and greeting live on the MLLM.
+- `POST /api/invite-agent` starts an ephemeral session (`POST /v1/projects/{appid}/sessions/ephemeral`) with `FishAudioRealtime` and returns the session ID as `agent_id`. The system prompt and greeting live on the `Agent` (`instructions`, `greeting`).
 - Audio flows over RTC. Transcripts, agent state, metrics and errors arrive over RTM.
-- `POST /api/stop-conversation` stops the agent through the preview route, because `client.stopAgent` only targets the production endpoint.
+- `POST /api/stop-conversation` stops the session by ID with `client.sessions.stop` (`POST /v1/projects/{appid}/sessions/{id}:stop`). No feature header is needed to stop.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./system-architecture-dark.svg">
@@ -78,9 +78,7 @@ Defined in [`env.local.example`](./env.local.example).
 - Prompt and greeting: `ADA_PROMPT` and `GREETING` in [`app/api/invite-agent/route.ts`](./app/api/invite-agent/route.ts).
 - Voice: `NEXT_FISH_AUDIO_VOICE_ID`.
 - Turn detection: `NEXT_FISH_TURN_DETECTION`. Fish ignores `threshold`, `silence_duration_ms` and `prefix_padding_ms`.
-- Region: change `Area.US` in the invite and stop routes together.
-
-Keep the Fish URL and model unchanged. The SDK uses them to route the session to the preview endpoint.
+Keep the Fish URL and model unchanged. The SDK uses them to detect Fish Realtime and add the `agora-feature: fish-audio` header.
 
 ## Muting and turn detection
 
@@ -95,12 +93,13 @@ pnpm run verify:api
 pnpm run build
 ```
 
-`pnpm run verify` runs `pnpm run doctor` and then these. `doctor` needs the four required values in `.env.local`. `verify:api` mocks the session start and makes no network calls to Agora or Fish.
+`pnpm run verify` runs `pnpm run doctor` and then these. `doctor` needs the four required values in `.env.local`. `verify:api` mocks `fetch` and makes no network calls to Agora or Fish. It checks the exact v3 start request (ephemeral URL, `agora-feature` header, pipeline, turn detection, lifecycle, no v2 fields), RTC limits, token services and stop by session ID.
 
 ## Troubleshooting
 
 - Agent does not join, or transcripts are missing: run `agora project doctor --deep`.
-- RTM login fails: keep `RtcTokenBuilder.buildTokenWithRtm` in the token route. An RTC-only token cannot log in to RTM.
+- RTM login fails: keep `generateClientToken` from `agora-agents` in the token route. It signs RTC and RTM; an RTC-only token cannot log in to RTM.
+- Start returns 400 or 403 from Agora: check that your Agora project is entitled to the Fish Audio Early Access feature. A 400 can also be an invalid request rejected by the SDK, or a channel name over 64 bytes or a `requester_id` over 2147483647.
 - Agent joins but never speaks: check `NEXT_FISH_AUDIO_API_KEY` and that `NEXT_FISH_AUDIO_VOICE_ID` is a Fish voice ID.
 - Transcript speakers inverted: check the `uid === "0"` remap in [`components/ConversationComponent.tsx`](./components/ConversationComponent.tsx).
 

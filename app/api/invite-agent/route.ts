@@ -2,13 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   AgoraClient,
   Agent,
-  Area,
-  ExpiresIn,
   FishAudioRealtime,
+  V3ValidationError,
   type MllmTurnDetectionConfig,
 } from 'agora-agents';
 import { ClientStartRequest, AgentResponse } from '@/types/conversation';
-import { DEFAULT_AGENT_UID } from '@/lib/agora';
+import {
+  DEFAULT_AGENT_UID,
+  isChannelTooLong,
+  isUidTooLarge,
+  MAX_CHANNEL_BYTES,
+  MAX_RTC_UID,
+} from '@/lib/agora';
 
 // System prompt that defines the agent's personality and behavior.
 // Swap this out to change what the agent talks about.
@@ -35,13 +40,13 @@ function requireEnv(name: string): string {
   return value;
 }
 
-// Maps NEXT_FISH_TURN_DETECTION to mllm.turn_detection.
-//   unset/empty -> { mode: 'server_vad' } (default; Fish's own turn detection)
-//   server_vad  -> { mode: 'server_vad' }
-//   agora       -> { mode: 'agora_vad' }
-// Fish Realtime documents no server_vad_config parameters that apply (it always
-// uses its own semantic turn detection and ignores threshold,
-// silence_duration_ms and prefix_padding_ms), so no server_vad_config is sent.
+// Maps NEXT_FISH_TURN_DETECTION to pipeline.turn_detection.
+//   unset/empty -> server_vad (default; Fish's own turn detection)
+//   server_vad  -> server_vad
+//   agora       -> agora_vad
+// Fish Realtime documents no server_vad parameters that apply (it always uses
+// its own semantic turn detection and ignores threshold, silence_duration_ms
+// and prefix_padding_ms), so no other turn detection settings are sent.
 function turnDetectionFromEnv(raw: string | undefined): MllmTurnDetectionConfig {
   switch ((raw ?? '').trim().toLowerCase()) {
     case '':
@@ -79,43 +84,39 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+    if (isChannelTooLong(channel_name)) {
+      return NextResponse.json(
+        { error: `channel_name must not exceed ${MAX_CHANNEL_BYTES} bytes` },
+        { status: 400 },
+      );
+    }
+    if (isUidTooLarge(requester_id)) {
+      return NextResponse.json(
+        { error: `requester_id must not exceed ${MAX_RTC_UID}` },
+        { status: 400 },
+      );
+    }
 
     // --- 2. Build and start the agent ---
 
-    // AgoraClient authenticates API calls to the Agora Conversational AI service.
-    // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
-    const client = new AgoraClient({
-      area: Area.US,
-      appId,
-      appCertificate,
-    });
+    // AgoraClient authenticates API calls to the Agora Conversational AI service
+    // at the global host, https://agents.api.agora.io.
+    const client = new AgoraClient({ appId, appCertificate });
 
-    // Fish Audio Realtime-1 Mini is a speech-to-speech MLLM that speaks the OpenAI
-    // Realtime protocol. The SDK detects the Fish URL + model and routes the session
-    // through the preview endpoint (agora-feature: fish-audio) automatically.
-    // The prompt and greeting live on the MLLM, not on the Agent.
+    // Fish Audio Realtime-1 Mini is a speech-to-speech MLLM that speaks the
+    // OpenAI Realtime protocol. FishAudioRealtime fills in the Fish URL, model
+    // and input transcription, and sends `vendor: openai` under the hood. Fish
+    // Realtime is an early access provider: the SDK runs it as an ephemeral
+    // session and adds the `agora-feature: fish-audio` header to the start
+    // request. The prompt and greeting live on the agent.
     const agent = new Agent({
       client,
-      // RTM is required for transcript events in the browser client.
-      advancedFeatures: { enable_rtm: true },
-      // Required for browser RTM events:
-      // - data_channel: 'rtm' enables RTM delivery path for state/metrics/errors
-      // - enable_error_message emits AGENT_ERROR payloads
-      // - enable_metrics emits AGENT_METRICS latency payloads
-      parameters: {
-        data_channel: 'rtm',
-        enable_error_message: true,
-        enable_metrics: true,
-      },
+      instructions: ADA_PROMPT,
+      greeting: GREETING,
     }).withMllm(
-      // FishAudioRealtime fills in the Fish URL, model and input transcription,
-      // and sends `vendor: openai` under the hood. The SDK routes the session to
-      // the Conversational AI preview endpoint (agora-feature: fish-audio).
       new FishAudioRealtime({
         apiKey: fishApiKey,
         voice: fishVoiceId,
-        greetingMessage: GREETING,
-        messages: [{ role: 'system', content: ADA_PROMPT }],
         turnDetection,
       }),
     );
@@ -126,20 +127,25 @@ export async function POST(request: NextRequest) {
       channel: channel_name,
       agentUid,
       remoteUids: [requester_id],
-      enableStringUid: false,
       idleTimeout: 30,
-      expiresIn: ExpiresIn.hours(1),
+      maxDuration: 3600, // hard stop after one hour (seconds)
+      audioScenario: 'chorus', // web client → ultra-low-latency chorus profile
       debug: false, // enable debug to show restful API calls in the console
     });
 
-    const agentId = await session.start();
+    // start() returns the session ID, which the stop route needs.
+    const sessionId = await session.start();
 
     return NextResponse.json({
-      agent_id: agentId,
+      agent_id: sessionId,
       create_ts: Math.floor(Date.now() / 1000),
-      state: 'RUNNING',
+      state: session.status,
     } as AgentResponse);
   } catch (error) {
+    // The SDK rejects invalid input before it sends a request.
+    if (error instanceof V3ValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error('Error starting conversation:', error);
     return NextResponse.json(
       {
